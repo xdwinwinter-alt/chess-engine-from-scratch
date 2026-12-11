@@ -1,5 +1,6 @@
 """Negamax alpha-beta search with a transposition table."""
 
+import os
 import time
 
 from .bitboards import PAWN
@@ -17,6 +18,12 @@ MATE_BOUND = MATE - 1_000
 EXACT, LOWER, UPPER = 0, 1, 2
 
 MAX_PLY = 128
+
+# Switchable heuristics, handy for A/B tests.
+USE_LMR = os.environ.get("SC_LMR", "1") != "0"
+USE_NULL = os.environ.get("SC_NULL", "1") != "0"
+USE_RFP = os.environ.get("SC_RFP", "1") != "0"
+USE_ASP = os.environ.get("SC_ASP", "1") != "0"
 
 
 class Searcher:
@@ -133,13 +140,13 @@ class Searcher:
         static = evaluate(board)
 
         # Reverse futility pruning.
-        if (not in_check and depth <= 4 and beta < MATE_BOUND
+        if (USE_RFP and not in_check and depth <= 4 and beta < MATE_BOUND
                 and static - 110 * depth >= beta):
             return static
 
         # Null-move pruning.
-        if (can_null and not in_check and depth >= 3 and static >= beta
-                and ply < MAX_PLY - 16
+        if (USE_NULL and can_null and not in_check and depth >= 3
+                and static >= beta and ply < MAX_PLY - 16
                 and board.has_non_pawn_material(board.side)):
             r = 2 if depth < 6 else 3
             board.make_null()
@@ -167,7 +174,8 @@ class Searcher:
                                        ply + 1)
             else:
                 reduction = 0
-                if not loud and not in_check and depth >= 3 and i >= 3:
+                if (USE_LMR and not loud and not in_check and depth >= 3
+                        and i >= 3):
                     reduction = 1
                     if i >= 6:
                         reduction += 1
@@ -285,7 +293,24 @@ class Searcher:
 
         for depth in range(1, max_depth + 1):
             self.root_best = 0
-            score = self._negamax(board, depth, -INF, INF, 0)
+            if USE_ASP and depth >= 4 and abs(best_score) < MATE_BOUND:
+                delta = 25
+                alpha = best_score - delta
+                beta = best_score + delta
+                while True:
+                    score = self._negamax(board, depth, alpha, beta, 0)
+                    if self.stop:
+                        break
+                    if alpha < score < beta:
+                        break
+                    if score <= alpha:
+                        alpha = max(-INF, alpha - delta)
+                    else:
+                        beta = min(INF, beta + delta)
+                    delta += delta
+                    self.root_best = 0
+            else:
+                score = self._negamax(board, depth, -INF, INF, 0)
 
             if self.stop:
                 if self.completed_depth == 0 and self.root_best:
@@ -308,7 +333,7 @@ class Searcher:
                 break
             if self.time_limit is not None:
                 elapsed = time.time() - self.start_time
-                if elapsed > self.time_limit * 0.55:
+                if elapsed > self.time_limit * 0.70:
                     break
 
         if best_move == 0:

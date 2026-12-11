@@ -1,7 +1,7 @@
 ﻿"""Pseudo-legal and legal move generation."""
 
 from .bitboards import (
-    A1, B1, B8, BISHOP, BLACK, C1, C8, D1, D8, E1, E8, F1, F8, G1, G8,
+    A1, A8, B1, B8, BISHOP, BLACK, C1, C8, D1, D8, E1, E8, F1, F8, G1, G8,
     H1, H8, KING, KNIGHT, MASK64, PAWN, QUEEN, RANK_3, RANK_6, ROOK, WHITE,
     FILE_A, FILE_H, KING_ATTACKS, KNIGHT_ATTACKS, PAWN_ATTACKS,
     bishop_attacks, iter_bits, queen_attacks, rook_attacks,
@@ -127,23 +127,27 @@ def generate_pseudo(board, captures_only: bool = False) -> list[int]:
     if not captures_only:
         castle = board.castling
         if us == WHITE:
-            if (castle & WK and not (occ & ((1 << F1) | (1 << G1)))
+            if (castle & WK and (bb[us][ROOK] & (1 << H1))
+                    and not (occ & ((1 << F1) | (1 << G1)))
                     and not board.attacked(E1, them)
                     and not board.attacked(F1, them)
                     and not board.attacked(G1, them)):
                 moves.append(encode(E1, G1, 0, FLAG_CASTLE))
-            if (castle & WQ and not (occ & ((1 << B1) | (1 << C1) | (1 << D1)))
+            if (castle & WQ and (bb[us][ROOK] & (1 << A1))
+                    and not (occ & ((1 << B1) | (1 << C1) | (1 << D1)))
                     and not board.attacked(E1, them)
                     and not board.attacked(D1, them)
                     and not board.attacked(C1, them)):
                 moves.append(encode(E1, C1, 0, FLAG_CASTLE))
         else:
-            if (castle & BK and not (occ & ((1 << F8) | (1 << G8)))
+            if (castle & BK and (bb[us][ROOK] & (1 << H8))
+                    and not (occ & ((1 << F8) | (1 << G8)))
                     and not board.attacked(E8, them)
                     and not board.attacked(F8, them)
                     and not board.attacked(G8, them)):
                 moves.append(encode(E8, G8, 0, FLAG_CASTLE))
-            if (castle & BQ and not (occ & ((1 << B8) | (1 << C8) | (1 << D8)))
+            if (castle & BQ and (bb[us][ROOK] & (1 << A8))
+                    and not (occ & ((1 << B8) | (1 << C8) | (1 << D8)))
                     and not board.attacked(E8, them)
                     and not board.attacked(D8, them)
                     and not board.attacked(C8, them)):

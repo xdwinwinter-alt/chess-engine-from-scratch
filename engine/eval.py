@@ -5,6 +5,8 @@ bishop pair, rook files, king shelter and mobility. Scores are centipawns from
 the side to move's point of view.
 """
 
+import os
+
 from .bitboards import (
     BISHOP, BLACK, FILE_MASKS, KING, KNIGHT, PAWN, QUEEN, ROOK, WHITE,
     KNIGHT_ATTACKS, bishop_attacks, iter_bits, queen_attacks, rook_attacks,
@@ -12,6 +14,8 @@ from .bitboards import (
 
 MG_VALUE = (0, 82, 337, 365, 477, 1025, 0)
 EG_VALUE = (0, 94, 281, 297, 512, 936, 0)
+
+USE_EG_MATERIAL = os.environ.get("SC_EGMAT", "1") != "0"
 
 # Tables are written from White's point of view, a8 first, h1 last.
 PST_PAWN = (
@@ -130,15 +134,24 @@ def _pawn_structure(board, color, sign) -> int:
 
 def evaluate(board) -> int:
     score = 0
-    phase = 0
     occ = board.all_occ
+    phase = 0
+    for color in (WHITE, BLACK):
+        bb = board.bb[color]
+        phase += (bb[KNIGHT].bit_count() + bb[BISHOP].bit_count()
+                  + 2 * bb[ROOK].bit_count() + 4 * bb[QUEEN].bit_count())
+    phase = min(24, phase)
+
     for color in (WHITE, BLACK):
         sign = 1 if color == WHITE else -1
         bb = board.bb[color]
         own = board.occ[color]
 
         for pt in (PAWN, KNIGHT, BISHOP, ROOK, QUEEN):
-            value = MG_VALUE[pt]
+            if USE_EG_MATERIAL:
+                value = (MG_VALUE[pt] * phase + EG_VALUE[pt] * (24 - phase)) // 24
+            else:
+                value = MG_VALUE[pt]
             table = PST[pt]
             for sq in iter_bits(bb[pt]):
                 idx = sq ^ 56 if color == WHITE else sq
@@ -149,7 +162,6 @@ def evaluate(board) -> int:
 
         score += _pawn_structure(board, color, sign)
 
-        enemy_pawns = board.bb[color ^ 1][PAWN]
         for sq in iter_bits(bb[ROOK]):
             file_mask = FILE_MASKS[sq & 7]
             if not (file_mask & (board.bb[WHITE][PAWN] | board.bb[BLACK][PAWN])):
@@ -175,9 +187,6 @@ def evaluate(board) -> int:
                     att = queen_attacks(sq, occ)
                 score += sign * weight * (att & ~own).bit_count()
 
-        phase += (bb[KNIGHT].bit_count() + bb[BISHOP].bit_count()
-                  + 2 * bb[ROOK].bit_count() + 4 * bb[QUEEN].bit_count())
-
         king = board.kings[color]
         shield = 0
         kf, kr = king & 7, king >> 3
@@ -191,9 +200,8 @@ def evaluate(board) -> int:
                 if 0 <= r2 < 8 and (bb[PAWN] >> (r2 * 8 + f2)) & 1:
                     shield += bonus
                     break
-        score += shield * sign
+        score += (shield * phase // 24) * sign
 
-    phase = min(24, phase)
     for color in (WHITE, BLACK):
         sign = 1 if color == WHITE else -1
         sq = board.kings[color]

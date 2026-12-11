@@ -94,8 +94,9 @@ class Engine:
             time_limit = remaining / 1000.0 / moves + 0.7 * increment / 1000.0
             time_limit = min(max(time_limit, 0.02), 3.0)
             time_limit = max(0.01, time_limit - 0.01)
-        elif node_limit is None and max_depth >= 64:
+        elif node_limit is None and max_depth >= 64 and "infinite" not in tokens:
             # A bare "go" would be infinite in strict UCI; keep it bounded.
+            # "go infinite" is left unlimited and runs until "stop".
             time_limit = 1.0
 
         return time_limit, node_limit, max_depth

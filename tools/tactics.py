@@ -39,11 +39,28 @@ def load_epd(path: Path):
         if not match:
             continue
         fen = " ".join(line.split()[:4])
-        if not line.split()[4:5] == ["bm"]:
-            # bm may be preceded by other operations; FEN is still the first 4
-            pass
         cases.append((fen, match.group(1).strip()))
     return cases
+
+
+def _run_case(task):
+    index, fen, bm, time_limit, depth = task
+    try:
+        ref = chess.Board(fen)
+        expected = ref.parse_san(bm.split()[0]).uci()
+    except (ValueError, chess.IllegalMoveError, chess.InvalidMoveError):
+        return None
+    board = Board(fen)
+    searcher = Searcher(hash_entries=300_000)
+    if depth:
+        move, score, reached = searcher.search(board, depth)
+    else:
+        move, score, reached = searcher.search(board, 64, time_limit)
+    return {
+        "id": index, "fen": fen, "best": bm, "expected": expected,
+        "got": move_uci(move) if move else "0000", "score": score,
+        "depth": reached,
+    }
 
 
 def main() -> int:
@@ -54,6 +71,7 @@ def main() -> int:
     parser.add_argument("--depth", type=int, default=0,
                         help="if > 0, fixed depth instead of time")
     parser.add_argument("--limit", type=int, default=0)
+    parser.add_argument("--workers", type=int, default=1)
     parser.add_argument("--json", default="")
     args = parser.parse_args()
 
@@ -66,32 +84,44 @@ def main() -> int:
     if args.limit:
         cases = cases[: args.limit]
 
-    searcher = Searcher(hash_entries=300_000)
+    tasks = [(i, fen, bm, args.time, args.depth)
+             for i, (fen, bm) in enumerate(cases, 1)]
     solved = 0
     played = 0
     misses = []
+    depths = []
     start = time.time()
 
-    for i, (fen, bm) in enumerate(cases, 1):
-        try:
-            ref = chess.Board(fen)
-            expected = ref.parse_san(bm).uci()
-        except (ValueError, chess.IllegalMoveError, chess.InvalidMoveError):
-            continue
-        board = Board(fen)
-        if args.depth:
-            move, score, depth = searcher.search(board, args.depth)
-        else:
-            move, score, depth = searcher.search(board, 64, args.time)
-        got = move_uci(move)
-        played += 1
-        if got == expected:
-            solved += 1
-        else:
-            misses.append({"id": i, "fen": fen, "best": bm,
-                           "expected": expected, "got": got, "score": score})
-        if i % 25 == 0:
-            print(f"  {i}/{len(cases)}  solved {solved}/{played}", flush=True)
+    if args.workers > 1:
+        from multiprocessing import Pool
+        with Pool(args.workers) as pool:
+            results = pool.imap_unordered(_run_case, tasks, chunksize=1)
+            for done, result in enumerate(results, 1):
+                if result is None:
+                    continue
+                played += 1
+                depths.append(result["depth"])
+                if result["got"] == result["expected"]:
+                    solved += 1
+                else:
+                    misses.append(result)
+                if done % 25 == 0:
+                    print(f"  {done}/{len(tasks)}  solved {solved}/{played}",
+                          flush=True)
+    else:
+        for task in tasks:
+            result = _run_case(task)
+            if result is None:
+                continue
+            played += 1
+            depths.append(result["depth"])
+            if result["got"] == result["expected"]:
+                solved += 1
+            else:
+                misses.append(result)
+            if task[0] % 25 == 0:
+                print(f"  {task[0]}/{len(tasks)}  solved {solved}/{played}",
+                      flush=True)
 
     elapsed = time.time() - start
     pct = 100.0 * solved / played if played else 0.0
@@ -102,6 +132,7 @@ def main() -> int:
         "percent": round(pct, 2),
         "time_per_move": args.time if not args.depth else None,
         "depth": args.depth or None,
+        "avg_depth": round(sum(depths) / len(depths), 2) if depths else None,
         "elapsed_seconds": round(elapsed, 1),
         "misses": misses,
     }

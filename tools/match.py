@@ -27,6 +27,18 @@ import chess
 
 ROOT = Path(__file__).resolve().parent.parent
 
+
+def default_engine_command() -> str:
+    """Path to a Python that can be launched with redirected stdin.
+
+    The Microsoft Store alias in sys.executable re-launches itself and loses
+    the pipes, so fall back to the ``py`` launcher there.
+    """
+    exe = sys.executable
+    if "WindowsApps" in exe:
+        return "py uci.py"
+    return f'"{exe}" uci.py'
+
 OPENINGS = [
     ["e2e4", "e7e5"],
     ["e2e4", "c7c5"],
@@ -44,7 +56,11 @@ OPENINGS = [
 class UCIEngine:
     def __init__(self, command: str, name: str, options: list[str]):
         self.name = name
-        argv = [command] if Path(command).is_file() else shlex.split(command)
+        if Path(command).is_file():
+            argv = [command]
+        else:
+            # posix=False keeps Windows backslashes intact; quotes are stripped.
+            argv = [part.strip('"') for part in shlex.split(command, posix=False)]
         self.proc = subprocess.Popen(
             argv,
             stdin=subprocess.PIPE, stdout=subprocess.PIPE,
@@ -108,7 +124,7 @@ def elo_from_score(score: float) -> float | None:
 
 def main() -> int:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--engine-a", default=f"{sys.executable} uci.py")
+    parser.add_argument("--engine-a", default=default_engine_command())
     parser.add_argument("--engine-b", required=True)
     parser.add_argument("--name-a", default="ScratchChess")
     parser.add_argument("--name-b", default="Opponent")
