@@ -8,6 +8,11 @@ The engine has **no chess-library dependency**. `python-chess` is used only as
 an independent referee in the test and match tools — it never generates a move
 for the engine.
 
+[![verify](https://github.com/xdwinwinter-alt/chess-engine-from-scratch/actions/workflows/verify.yml/badge.svg)](https://github.com/xdwinwinter-alt/chess-engine-from-scratch/actions/workflows/verify.yml)
+
+**[Watch it play](https://xdwinwinter-alt.github.io/chess-engine-from-scratch/)** —
+a full self-play game, move by move, in the browser.
+
 ## The numbers
 
 | | |
