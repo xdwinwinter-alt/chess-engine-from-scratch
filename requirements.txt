@@ -1,3 +1,5 @@
 # The engine itself uses only the Python standard library.
-# These are for the test tools and match runner only.
-python-chess==1.11.2
+# This is for the test, cross-check and match tools only.
+# The PyPI project is "chess" (import name chess); "python-chess" is a different,
+# older distribution on PyPI.
+chess==1.11.2
