@@ -24,18 +24,19 @@ def main() -> int:
         raise SystemExit("no game in PGN")
 
     board = game.board()
-    frames = []
+    # frames[k] is the position after k plies and the move that led to it.
+    frames = [{"fen": board.fen(), "from": None, "to": None,
+               "uci": None, "san": None}]
     for move in game.mainline_moves():
-        frames.append({
-            "fen": board.fen(),
+        frame = {
             "from": chess.square_name(move.from_square),
             "to": chess.square_name(move.to_square),
             "uci": move.uci(),
             "san": board.san(move),
-        })
+        }
         board.push(move)
-    frames.append({"fen": board.fen(), "from": None, "to": None,
-                   "uci": None, "san": None})
+        frame["fen"] = board.fen()
+        frames.append(frame)
 
     data = {
         "title": args.title,
@@ -170,7 +171,7 @@ function buildMoves() {
   for (let i = 1; i < data.frames.length; i++) {
     const f = data.frames[i];
     const li = document.createElement("li");
-    const number = Math.ceil(i / 2) + ".";
+    const number = i % 2 === 1 ? (i + 1) / 2 + "." : "";
     li.innerHTML = `<span class="num">${number}</span>${f.san}`;
     li.onclick = () => { stop(); index = i; render(); };
     list.appendChild(li);
